@@ -26,7 +26,15 @@ if (!MCP_AUTH_SECRET) {
 }
 const PORT = Number(process.env.PORT ?? process.env.MCP_PORT ?? 5001);
 const API_BASE_URL =
-  process.env.COMMERCE_API_URL ?? "http://localhost:5000";
+  process.env.COMMERCE_API_URL ||
+  process.env.API_BASE_URL ||
+  (process.env.NODE_ENV === "production" ? undefined : "http://localhost:5000");
+
+if (!API_BASE_URL) {
+  throw new Error(
+    "COMMERCE_API_URL (or API_BASE_URL) environment variable is required."
+  );
+}
 
 const app = express();
 app.use(express.json());
