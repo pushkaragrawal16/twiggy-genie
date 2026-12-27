@@ -9,9 +9,11 @@ import dotenv from "dotenv";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-dotenv.config({
-  path: fileURLToPath(new URL("../../../.env", import.meta.url)),
-});
+if (process.env.NODE_ENV !== "production") {
+  dotenv.config({
+    path: fileURLToPath(new URL("../../../.env", import.meta.url)),
+  });
+}
 
 const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET;
 const MCP_AUTH_SECRET = process.env.MCP_AUTH_SECRET ?? INTERNAL_API_SECRET;
