@@ -1,0 +1,30 @@
+{
+  "name": "@twiggy/agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/apps/agent/src/server.js",
+    "eval:smoke": "tsx evaluations/run.ts --scenario 4,8",
+    "eval:scenario": "tsx evaluations/run.ts",
+    "eval": "tsx evaluations/run.ts --all",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "@prisma/adapter-pg": "^7.10.1",
+    "dotenv": "^18.0.10",
+    "express": "^5.0.0",
+    "pg": "^8.23.1",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^26.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^7.0.0",
+    "vitest": "^5.1.2"
+  }
+}

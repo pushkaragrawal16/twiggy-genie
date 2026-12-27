@@ -1,0 +1,18 @@
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN DATABASE_URL=postgresql://build:build@127.0.0.1:5432/build npx prisma generate
+RUN npm run build
+
+FROM node:24-bookworm-slim AS service
+WORKDIR /app
+ENV NODE_ENV=production
+ARG SERVICE=agent
+ENV SERVICE=${SERVICE}
+
+COPY --from=build /app /app
+EXPOSE 5000 5001 5002
+CMD ["sh", "-c", "case \"$SERVICE\" in api) exec node apps/api/dist/apps/api/src/server.js ;; mcp) exec node apps/mcp-server/dist/index.js ;; agent) exec node apps/agent/dist/apps/agent/src/server.js ;; *) echo \"Unknown SERVICE=$SERVICE\" >&2; exit 2 ;; esac"]

@@ -1,0 +1,107 @@
+services:
+  database:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-twiggy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the deployment environment}
+      POSTGRES_DB: ${POSTGRES_DB:-twiggy_genie}
+    volumes:
+      - twiggy_deploy_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE: api
+    restart: unless-stopped
+    environment:
+      PORT: 5000
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the database service}
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:?Set INTERNAL_API_SECRET}
+    depends_on:
+      database:
+        condition: service_healthy
+    expose:
+      - "5000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE: mcp
+    restart: unless-stopped
+    environment:
+      MCP_PORT: 5001
+      COMMERCE_API_URL: http://api:5000
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:?Set INTERNAL_API_SECRET}
+      MCP_AUTH_SECRET: ${MCP_AUTH_SECRET:?Set MCP_AUTH_SECRET}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${MCP_BIND_ADDRESS:-127.0.0.1}:5001:5001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE: agent
+    restart: unless-stopped
+    environment:
+      AGENT_PORT: 5002
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the database service}
+      COMMERCE_API_URL: http://api:5000
+      MCP_SERVER_URL: http://mcp:5001/mcp
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:?Set INTERNAL_API_SECRET}
+      MCP_AUTH_SECRET: ${MCP_AUTH_SECRET:?Set MCP_AUTH_SECRET}
+      ORDER_CONFIRMATION_DRY_RUN: ${ORDER_CONFIRMATION_DRY_RUN:-false}
+      CORS_ORIGIN: ${CORS_ORIGIN:?Set CORS_ORIGIN to the frontend origin}
+    depends_on:
+      api:
+        condition: service_healthy
+      mcp:
+        condition: service_healthy
+    ports:
+      - "${AGENT_BIND_ADDRESS:-127.0.0.1}:5002:5002"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        VITE_AGENT_API_URL: ${VITE_AGENT_API_URL:?Set VITE_AGENT_API_URL to the public agent origin}
+    restart: unless-stopped
+    depends_on:
+      agent:
+        condition: service_healthy
+    ports:
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:8080:8080"
+
+volumes:
+  twiggy_deploy_data:

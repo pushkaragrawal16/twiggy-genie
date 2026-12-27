@@ -1,0 +1,271 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------- ENUMS ----------------
+
+enum VegType {
+  veg
+  egg
+  nonveg
+}
+
+enum AllergenInfoStatus {
+  UNKNOWN
+  VERIFIED
+}
+
+enum VeganStatus {
+  UNKNOWN
+  VERIFIED_VEGAN
+  NOT_VEGAN
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+// ---------------- USER ----------------
+
+model User {
+  id        String  @id @default(cuid())
+  email     String? @unique
+  tokenHash String? @unique
+
+  diet          String   @default("veg")
+  allergens     String[] @default([])
+  city          String
+  address       String?
+  addressLat    Float?
+  addressLng    Float?
+  defaultBudget Int      @default(500)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cart          Cart?
+  orders        Order[]
+  confirmations OrderConfirmation[]
+  conversations Conversation[]
+
+  @@index([city])
+}
+
+// ---------------- RESTAURANT ----------------
+
+model Restaurant {
+  id          String  @id
+  name        String
+  city        String
+  cuisine     String
+  description String
+  lat         Float
+  lng         Float
+  rating      Float
+  openHours   String
+  isOpen      Boolean @default(true)
+  priceBand   Int
+
+  dishes Dish[]
+  carts  Cart[]
+  orders Order[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([city, isOpen])
+  @@index([cuisine])
+  @@index([rating])
+}
+
+// ---------------- DISH ----------------
+
+model Dish {
+  id                 String             @id
+  restaurantId       String
+  name               String
+  vegType            VegType
+  jainFriendly       Boolean            @default(false)
+  spiceLevel         Int
+  allergens          String[]           @default([])
+  allergenInfoStatus AllergenInfoStatus @default(UNKNOWN)
+  veganStatus        VeganStatus        @default(UNKNOWN)
+  price              Int
+  prepMinutes        Int
+  rating             Float
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([restaurantId])
+  @@index([vegType, jainFriendly])
+  @@index([price])
+  @@index([rating])
+}
+
+// ---------------- CART ----------------
+
+model Cart {
+  id           String  @id @default(cuid())
+  userId       String  @unique
+  restaurantId String?
+  version      Int     @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+
+  items         CartItem[]
+  confirmations OrderConfirmation[]
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@index([restaurantId])
+}
+
+// ---------------- CART ITEM ----------------
+
+model CartItem {
+  id        String @id @default(cuid())
+  cartId    String
+  dishId    String
+  quantity  Int
+  unitPrice Int
+
+  cart Cart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+
+  dish Dish @relation(fields: [dishId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([cartId, dishId])
+  @@index([dishId])
+}
+
+// ---------------- ORDER ----------------
+
+model Order {
+  id             String @id @default(cuid())
+  userId         String
+  restaurantId   String
+  confirmationId String @unique
+
+  status           OrderStatus @default(PLACED)
+  totalAmount      Int
+  deliveryAddress  String
+  deliveryLat      Float?
+  deliveryLng      Float?
+  estimatedMinutes Int?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+
+  confirmation OrderConfirmation @relation(fields: [confirmationId], references: [id], onDelete: Restrict)
+
+  items  OrderItem[]
+  events OrderEvent[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@index([restaurantId])
+}
+
+// ---------------- ORDER ITEM ----------------
+
+model OrderItem {
+  id      String @id @default(cuid())
+  orderId String
+  dishId  String
+
+  // Preserve historical order details
+  dishName  String
+  quantity  Int
+  unitPrice Int
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  dish Dish @relation(fields: [dishId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([dishId])
+}
+
+// ---------------- ORDER EVENTS ----------------
+
+model OrderEvent {
+  id        String      @id @default(cuid())
+  orderId   String
+  status    OrderStatus
+  message   String?
+  metadata  Json?
+  createdAt DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+}
+
+// ---------------- ORDER CONFIRMATION ----------------
+
+model OrderConfirmation {
+  id          String @id @default(uuid())
+  userId      String
+  cartId      String
+  cartVersion Int
+  totalAmount Int
+
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  order Order?
+  cart  Cart   @relation(fields: [cartId], references: [id], onDelete: Restrict)
+
+  @@index([userId, expiresAt])
+}
+
+
+// ---------------- CONVERSATIONS ----------------
+
+model Conversation {
+  id                    String    @id @default(uuid()) @db.Uuid
+  userId                String
+  history               Json      @default("[]")
+  accessTokenHash       String    @unique
+  pendingConfirmationToken String?
+  pendingPreviewAt      DateTime?
+  expiresAt             DateTime
+  revokedAt             DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  version        Int       @default(0)
+processingUntil DateTime?
+processingToken String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
