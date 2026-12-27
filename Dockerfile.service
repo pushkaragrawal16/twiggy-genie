@@ -29,4 +29,4 @@ COPY --from=build /app /app
 
 EXPOSE 5000 5001 5002
 
-CMD ["sh", "-c", "case \"$SERVICE\" in api) exec node apps/api/dist/apps/api/src/server.js ;; mcp) exec node apps/mcp-server/dist/index.js ;; agent) exec node apps/agent/dist/apps/agent/src/server.js ;; *) echo \"Unknown SERVICE=$SERVICE\" >&2; exit 2 ;; esac"]
+CMD ["sh", "-c", "case \"$SERVICE\" in api) npx prisma migrate deploy && exec node apps/api/dist/apps/api/src/server.js ;; mcp) exec node apps/mcp-server/dist/index.js ;; agent) exec node apps/agent/dist/apps/agent/src/server.js ;; *) echo \"Unknown SERVICE=$SERVICE\" >&2; exit 2 ;; esac"]
